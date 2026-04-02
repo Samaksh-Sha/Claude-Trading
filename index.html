@@ -1,0 +1,2465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NSE Intraday Trader — ₹20K Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080b0f;
+    --panel: #0d1117;
+    --border: #1a2030;
+    --accent: #00ff88;
+    --accent2: #ff6b35;
+    --accent3: #4a9eff;
+    --warn: #ffd700;
+    --danger: #ff3b5c;
+    --text: #e4e8f0;
+    --muted: #5a6a80;
+    --green: #00c96e;
+    --red: #ff3b5c;
+    --card: #0f1520;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,136,0.012) 2px, rgba(0,255,136,0.012) 4px);
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+  }
+  .logo span { color: var(--text); font-weight: 400; }
+  .header-status {
+    display: flex; gap: 20px; align-items: center;
+  }
+  .status-dot {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--muted);
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--muted);
+    animation: pulse 2s infinite;
+  }
+  .dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .dot.warn { background: var(--warn); }
+  .dot.error { background: var(--danger); animation: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .capital-badge {
+    background: linear-gradient(135deg, #0a1a0f, #0d2015);
+    border: 1px solid var(--accent);
+    padding: 5px 14px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .capital-badge b { font-size: 15px; }
+
+  /* NAV TABS */
+  .nav-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    padding: 0 28px;
+    overflow-x: auto;
+  }
+  .nav-tab {
+    padding: 12px 22px;
+    cursor: pointer;
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* MAIN LAYOUT */
+  .main { padding: 20px 28px; max-width: 1600px; margin: 0 auto; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* GRID HELPERS */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  /* CARDS */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 18px;
+  }
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-title .badge {
+    background: var(--border);
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 10px;
+  }
+
+  /* METRIC TILES */
+  .metric-tile {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .metric-tile::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+  }
+  .metric-tile.green::before { background: var(--green); }
+  .metric-tile.red::before { background: var(--red); }
+  .metric-tile.blue::before { background: var(--accent3); }
+  .metric-tile.yellow::before { background: var(--warn); }
+  .metric-tile .label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 6px; }
+  .metric-tile .value { font-size: 22px; font-weight: 700; color: var(--text); font-family: 'Syne', sans-serif; }
+  .metric-tile .sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* BUTTONS */
+  .btn {
+    padding: 9px 18px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    transition: all 0.15s;
+    background: transparent;
+    color: var(--text);
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+  .btn.primary:hover { background: #00e67a; }
+  .btn.danger {
+    background: var(--danger);
+    color: #fff;
+    border-color: var(--danger);
+  }
+  .btn.warn {
+    background: var(--warn);
+    color: #000;
+    border-color: var(--warn);
+  }
+  .btn.sm { padding: 5px 12px; font-size: 11px; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* FORM INPUTS */
+  input, select, textarea {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    padding: 9px 12px;
+    border-radius: 4px;
+    outline: none;
+    width: 100%;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,255,136,0.08);
+  }
+  select option { background: var(--panel); }
+  label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .form-row { margin-bottom: 14px; }
+  .form-grid { display: grid; gap: 12px; }
+  .form-grid.col2 { grid-template-columns: 1fr 1fr; }
+  .form-grid.col3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  /* TABLES */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    font-size: 10px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 11px 12px;
+    border-bottom: 1px solid rgba(26,32,48,0.5);
+    vertical-align: middle;
+  }
+  tbody tr:hover { background: rgba(255,255,255,0.02); }
+  .t-green { color: var(--green); }
+  .t-red { color: var(--red); }
+  .t-yellow { color: var(--warn); }
+  .t-blue { color: var(--accent3); }
+  .t-muted { color: var(--muted); }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+  }
+  .tag.long { background: rgba(0,201,110,0.12); color: var(--green); border: 1px solid rgba(0,201,110,0.25); }
+  .tag.short { background: rgba(255,59,92,0.12); color: var(--red); border: 1px solid rgba(255,59,92,0.25); }
+  .tag.active { background: rgba(74,158,255,0.12); color: var(--accent3); border: 1px solid rgba(74,158,255,0.25); }
+  .tag.closed { background: rgba(90,106,128,0.15); color: var(--muted); border: 1px solid var(--border); }
+  .tag.t1hit { background: rgba(255,215,0,0.12); color: var(--warn); border: 1px solid rgba(255,215,0,0.25); }
+  .tag.t2hit { background: rgba(0,255,136,0.12); color: var(--accent); border: 1px solid rgba(0,255,136,0.25); }
+  .tag.sl { background: rgba(255,59,92,0.15); color: var(--red); border: 1px solid var(--red); }
+
+  /* PROGRESS BAR */
+  .progress-bar {
+    height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; margin-top: 6px;
+  }
+  .progress-fill { height: 100%; border-radius: 2px; transition: width 0.3s; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* AI OUTPUT BOX */
+  .ai-output {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 16px;
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--text);
+    min-height: 120px;
+    white-space: pre-wrap;
+    max-height: 500px;
+    overflow-y: auto;
+    font-family: 'Space Mono', monospace;
+  }
+  .ai-output .ai-tag { color: var(--accent); font-weight: 700; }
+  .typing-cursor::after {
+    content: '▌';
+    color: var(--accent);
+    animation: blink 0.7s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  /* SECTION HEADER */
+  .section-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px;
+  }
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 20px;
+    color: var(--text);
+  }
+  .section-sub {
+    font-size: 11px; color: var(--muted); margin-top: 3px;
+  }
+
+  /* MACRO SCORECARD */
+  .macro-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid rgba(26,32,48,0.5);
+    font-size: 12px;
+  }
+  .macro-row:last-child { border-bottom: none; }
+  .macro-signal { color: var(--muted); }
+  .macro-val { font-weight: 700; }
+  .bias-pill {
+    padding: 2px 10px; border-radius: 20px; font-size: 10px; font-weight: 700;
+  }
+  .bias-bull { background: rgba(0,201,110,0.15); color: var(--green); }
+  .bias-bear { background: rgba(255,59,92,0.15); color: var(--red); }
+  .bias-neut { background: rgba(90,106,128,0.15); color: var(--muted); }
+
+  /* PICK CARD */
+  .pick-card {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .pick-card-header {
+    background: #0a1020;
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+  .pick-ticker {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    color: var(--text);
+  }
+  .pick-meta { display: flex; gap: 10px; align-items: center; }
+  .wcs-bar {
+    display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted);
+  }
+  .wcs-score {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--accent);
+  }
+  .pick-levels {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+  }
+  .pick-level {
+    background: var(--card);
+    padding: 12px 16px;
+    text-align: center;
+  }
+  .pick-level .pl-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .pick-level .pl-val { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 15px; }
+  .pick-level.entry .pl-val { color: var(--accent3); }
+  .pick-level.sl .pl-val { color: var(--red); }
+  .pick-level.t1 .pl-val { color: var(--warn); }
+  .pick-level.t2 .pl-val { color: var(--accent); }
+  .pick-footer { padding: 12px 18px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+
+  /* TRADE MONITOR */
+  .monitor-row {
+    display: grid;
+    grid-template-columns: 120px 80px 90px 90px 90px 90px 110px 90px auto;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(26,32,48,0.5);
+    transition: background 0.2s;
+  }
+  .monitor-row:hover { background: rgba(255,255,255,0.02); }
+  .monitor-header {
+    font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em;
+  }
+  .pnl-live {
+    font-weight: 700; font-family: 'Syne', sans-serif; font-size: 14px;
+  }
+
+  /* TOAST */
+  #toast-container {
+    position: fixed; bottom: 24px; right: 24px; z-index: 9998;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 4px;
+    font-size: 12px;
+    min-width: 260px;
+    animation: slideIn 0.3s ease;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .toast.error { border-left-color: var(--danger); }
+  .toast.warn { border-left-color: var(--warn); }
+  .toast .toast-title { font-weight: 700; margin-bottom: 3px; color: var(--text); }
+  .toast .toast-msg { color: var(--muted); }
+  @keyframes slideIn { from{transform:translateX(40px);opacity:0} to{transform:translateX(0);opacity:1} }
+
+  /* LOADING SPINNER */
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* MISC */
+  .divider { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+  .flex { display: flex; }
+  .gap-8 { gap: 8px; }
+  .gap-12 { gap: 12px; }
+  .mt-8 { margin-top: 8px; }
+  .mt-16 { margin-top: 16px; }
+  .mb-16 { margin-bottom: 16px; }
+  .text-center { text-align: center; }
+  .text-right { text-align: right; }
+  .muted { color: var(--muted); }
+  .bold { font-weight: 700; }
+  .font-syne { font-family: 'Syne', sans-serif; }
+  .small { font-size: 11px; }
+
+  /* LOG PANEL */
+  .log-panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    height: 180px;
+    overflow-y: auto;
+    font-size: 11px;
+    line-height: 1.7;
+  }
+  .log-line { display: flex; gap: 8px; }
+  .log-time { color: var(--muted); white-space: nowrap; }
+  .log-info { color: var(--accent3); }
+  .log-warn { color: var(--warn); }
+  .log-error { color: var(--red); }
+  .log-success { color: var(--green); }
+
+  /* CIRCLE GAUGE */
+  .gauge-wrap { text-align: center; }
+  svg.gauge { transform: rotate(-90deg); }
+  .gauge-text { font-family: 'Syne', sans-serif; font-weight: 800; }
+
+  /* BROKER CONFIG */
+  .broker-pill {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .broker-pill.selected { border-color: var(--accent); background: rgba(0,255,136,0.06); }
+  .broker-pill .broker-name { font-weight: 700; font-size: 13px; }
+  .broker-pill .broker-desc { font-size: 10px; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .grid2, .grid3, .grid4 { grid-template-columns: 1fr; }
+    .main { padding: 14px 14px; }
+    header { padding: 10px 14px; }
+    .pick-levels { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">NSE<span>Trader</span> <span style="color:var(--accent);font-size:11px">₹20K ENGINE</span></div>
+  <div class="header-status">
+    <div class="status-dot">
+      <div class="dot" id="market-dot"></div>
+      <span id="market-status-txt">Market Closed</span>
+    </div>
+    <div class="status-dot">
+      <div class="dot" id="broker-dot"></div>
+      <span id="broker-status-txt">Broker: Not Connected</span>
+    </div>
+    <div class="status-dot">
+      <div class="dot" id="sheets-dot"></div>
+      <span id="sheets-status-txt">Sheets: Not Connected</span>
+    </div>
+    <div class="capital-badge">
+      Available: <b id="header-capital">₹20,000</b>
+    </div>
+  </div>
+</header>
+
+<nav class="nav-tabs">
+  <div class="nav-tab active" data-tab="dashboard">📊 Dashboard</div>
+  <div class="nav-tab" data-tab="morning">🌅 Morning Scan</div>
+  <div class="nav-tab" data-tab="trades">⚡ Active Trades</div>
+  <div class="nav-tab" data-tab="eod">🌙 EOD Review</div>
+  <div class="nav-tab" data-tab="journal">📔 Journal</div>
+  <div class="nav-tab" data-tab="settings">⚙️ Settings</div>
+</nav>
+
+<div class="main">
+
+<!-- ==================== DASHBOARD ==================== -->
+<div class="page active" id="tab-dashboard">
+  <div class="section-header mb-16">
+    <div>
+      <div class="section-title">Trading Dashboard</div>
+      <div class="section-sub" id="dash-date-time">Loading...</div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn" onclick="refreshDashboard()">↻ Refresh</button>
+      <button class="btn primary" onclick="openTab('morning')">▶ Start Morning Scan</button>
+    </div>
+  </div>
+
+  <div class="grid4 mb-16" id="kpi-tiles">
+    <div class="metric-tile green">
+      <div class="label">Today's P&L</div>
+      <div class="value" id="kpi-pnl">₹0</div>
+      <div class="sub" id="kpi-pnl-pct">0.00% of ₹20,000</div>
+    </div>
+    <div class="metric-tile blue">
+      <div class="label">Capital Deployed</div>
+      <div class="value" id="kpi-deployed">₹0</div>
+      <div class="sub" id="kpi-cash">₹20,000 cash free</div>
+    </div>
+    <div class="metric-tile yellow">
+      <div class="label">Active Trades</div>
+      <div class="value" id="kpi-active">0</div>
+      <div class="sub">positions open</div>
+    </div>
+    <div class="metric-tile">
+      <div class="label">Win Rate (All Time)</div>
+      <div class="value" id="kpi-winrate">—</div>
+      <div class="sub" id="kpi-sessions">0 sessions logged</div>
+    </div>
+  </div>
+
+  <div class="grid2 mb-16">
+    <div class="card">
+      <div class="card-title">Macro Scorecard <span class="badge" id="macro-badge">Fetching...</span></div>
+      <div id="macro-scorecard">
+        <div class="macro-row">
+          <div class="macro-signal">SGX Nifty Gap</div>
+          <div class="macro-val" id="mac-sgx">—</div>
+          <div class="bias-pill bias-neut" id="mac-sgx-bias">—</div>
+        </div>
+        <div class="macro-row">
+          <div class="macro-signal">India VIX</div>
+          <div class="macro-val" id="mac-vix">—</div>
+          <div class="bias-pill bias-neut" id="mac-vix-bias">—</div>
+        </div>
+        <div class="macro-row">
+          <div class="macro-signal">US Overnight</div>
+          <div class="macro-val" id="mac-us">—</div>
+          <div class="bias-pill bias-neut" id="mac-us-bias">—</div>
+        </div>
+        <div class="macro-row">
+          <div class="macro-signal">FII Flow</div>
+          <div class="macro-val" id="mac-fii">—</div>
+          <div class="bias-pill bias-neut" id="mac-fii-bias">—</div>
+        </div>
+        <div class="macro-row">
+          <div class="macro-signal">Crude Oil</div>
+          <div class="macro-val" id="mac-crude">—</div>
+          <div class="bias-pill bias-neut" id="mac-crude-bias">—</div>
+        </div>
+        <div class="macro-row" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--border)">
+          <div class="macro-signal bold">Overall Bias</div>
+          <div class="macro-val" id="mac-overall">—</div>
+          <div class="bias-pill bias-neut" id="mac-overall-bias" style="font-size:12px;padding:4px 14px">—</div>
+        </div>
+      </div>
+      <div class="mt-8">
+        <button class="btn sm" onclick="fetchMacroData()"><span class="spinner" id="macro-spinner" style="display:none"></span> Fetch Live Macro</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Activity Log</div>
+      <div class="log-panel" id="activity-log">
+        <div class="log-line"><span class="log-time">--:--:--</span><span class="log-info">System initialized. Ready for trading session.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Today's Picks <span class="badge" id="picks-count-badge">0 picks</span></div>
+    <div id="picks-summary-empty" style="text-align:center;padding:30px;color:var(--muted)">
+      No picks generated yet. Run Morning Scan to generate today's picks.
+    </div>
+    <div id="picks-summary-list" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ==================== MORNING SCAN ==================== -->
+<div class="page" id="tab-morning">
+  <div class="section-header mb-16">
+    <div>
+      <div class="section-title">🌅 Morning Scan & Pick Generator</div>
+      <div class="section-sub">Multi-step analysis: Macro → Sectors → Candidates → Scoring → Picks</div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn" id="btn-reset-scan" onclick="resetScan()">Reset</button>
+      <button class="btn primary" id="btn-run-scan" onclick="runMorningScan()">▶ Run Full Scan</button>
+    </div>
+  </div>
+
+  <!-- Scan Progress Steps -->
+  <div class="card mb-16">
+    <div class="card-title">Scan Pipeline</div>
+    <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" id="scan-steps">
+      <div class="scan-step" id="step-1" style="flex:1;min-width:80px;text-align:center;padding:10px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--muted)">
+        1. Macro
+      </div>
+      <div style="color:var(--border);font-size:18px">›</div>
+      <div class="scan-step" id="step-2" style="flex:1;min-width:80px;text-align:center;padding:10px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--muted)">
+        2. Sectors
+      </div>
+      <div style="color:var(--border);font-size:18px">›</div>
+      <div class="scan-step" id="step-3" style="flex:1;min-width:80px;text-align:center;padding:10px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--muted)">
+        3. Screener
+      </div>
+      <div style="color:var(--border);font-size:18px">›</div>
+      <div class="scan-step" id="step-4" style="flex:1;min-width:80px;text-align:center;padding:10px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--muted)">
+        4. Deep Analysis
+      </div>
+      <div style="color:var(--border);font-size:18px">›</div>
+      <div class="scan-step" id="step-5" style="flex:1;min-width:80px;text-align:center;padding:10px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--muted)">
+        5. Scoring
+      </div>
+      <div style="color:var(--border);font-size:18px">›</div>
+      <div class="scan-step" id="step-6" style="flex:1;min-width:80px;text-align:center;padding:10px 6px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--muted)">
+        6. Final Picks
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2 mb-16">
+    <div class="card">
+      <div class="card-title">AI Analysis Stream</div>
+      <div class="ai-output" id="morning-ai-output">Waiting for scan to start...<br><br>Click "Run Full Scan" to begin the morning analysis pipeline.</div>
+    </div>
+    <div>
+      <div class="card mb-16">
+        <div class="card-title">Candidate Watchlist <span class="badge" id="candidates-count">0</span></div>
+        <div id="candidates-list" style="font-size:12px;color:var(--muted)">No candidates yet.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Sector Momentum</div>
+        <div id="sector-momentum" style="font-size:12px;color:var(--muted)">Not fetched yet.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generated Picks -->
+  <div id="picks-output-section" style="display:none">
+    <div class="section-header mb-16">
+      <div class="section-title" style="font-size:16px">📌 Today's Final Picks</div>
+      <button class="btn sm" onclick="logPicksToSheets()">📊 Log to Google Sheets</button>
+    </div>
+    <div id="picks-cards"></div>
+  </div>
+</div>
+
+<!-- ==================== ACTIVE TRADES ==================== -->
+<div class="page" id="tab-trades">
+  <div class="section-header mb-16">
+    <div>
+      <div class="section-title">⚡ Active Trade Monitor</div>
+      <div class="section-sub">Live P&L, stop-loss & target monitoring. Auto-refreshes every 30s.</div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn sm" id="btn-toggle-monitor" onclick="toggleMonitor()">▶ Start Monitor</button>
+      <button class="btn sm" onclick="manualAddTrade()">+ Add Trade</button>
+      <button class="btn sm warn" onclick="closeAllTrades()">⚠ Close All</button>
+    </div>
+  </div>
+
+  <!-- Live P&L Bar -->
+  <div class="card mb-16" style="padding:14px 18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div>
+        <span class="muted small">Net P&L Today</span>
+        <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800" id="live-pnl-big">₹0.00</div>
+      </div>
+      <div style="text-align:right">
+        <div class="muted small">Daily Loss Limit: ₹1,500</div>
+        <div style="font-size:12px" id="loss-limit-status">0% used</div>
+        <div class="progress-bar" style="width:200px;margin-top:4px">
+          <div class="progress-fill" id="loss-limit-bar" style="width:0%;background:var(--green)"></div>
+        </div>
+      </div>
+      <div>
+        <div class="muted small">Next Refresh</div>
+        <div style="font-size:20px;font-weight:700;color:var(--accent)" id="refresh-countdown">—</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Trade Table -->
+  <div class="card mb-16">
+    <div class="card-title">Open Positions</div>
+    <div class="table-wrap">
+      <div class="monitor-row monitor-header">
+        <span>Stock</span><span>Dir</span><span>Entry</span><span>LTP</span><span>SL</span><span>T1</span><span>T2</span><span>P&L</span><span>Status / Action</span>
+      </div>
+      <div id="trades-table-body">
+        <div style="text-align:center;padding:30px;color:var(--muted)">No active trades. Generate picks and execute trades to see them here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Trade Modal (inline form) -->
+  <div class="card" id="add-trade-form" style="display:none">
+    <div class="card-title">Add Trade Manually</div>
+    <div class="form-grid col3">
+      <div class="form-row">
+        <label>Ticker (e.g. RELIANCE.NS)</label>
+        <input id="at-ticker" placeholder="RELIANCE.NS">
+      </div>
+      <div class="form-row">
+        <label>Direction</label>
+        <select id="at-dir"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select>
+      </div>
+      <div class="form-row">
+        <label>Quantity</label>
+        <input id="at-qty" type="number" placeholder="10">
+      </div>
+      <div class="form-row">
+        <label>Entry Price ₹</label>
+        <input id="at-entry" type="number" step="0.05" placeholder="0.00">
+      </div>
+      <div class="form-row">
+        <label>Stop Loss ₹</label>
+        <input id="at-sl" type="number" step="0.05" placeholder="0.00">
+      </div>
+      <div class="form-row">
+        <label>Target 1 ₹</label>
+        <input id="at-t1" type="number" step="0.05" placeholder="0.00">
+      </div>
+      <div class="form-row">
+        <label>Target 2 ₹</label>
+        <input id="at-t2" type="number" step="0.05" placeholder="0.00">
+      </div>
+      <div class="form-row">
+        <label>Broker Order ID (optional)</label>
+        <input id="at-orderid" placeholder="from broker">
+      </div>
+    </div>
+    <div class="flex gap-8 mt-8">
+      <button class="btn primary" onclick="submitManualTrade()">Add Trade</button>
+      <button class="btn" onclick="document.getElementById('add-trade-form').style.display='none'">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== EOD REVIEW ==================== -->
+<div class="page" id="tab-eod">
+  <div class="section-header mb-16">
+    <div>
+      <div class="section-title">🌙 EOD Review & Post-Mortem</div>
+      <div class="section-sub">Close positions, calculate P&L, overnight hold decision, mistake logging</div>
+    </div>
+    <button class="btn primary" onclick="runEODReview()">▶ Run EOD Review</button>
+  </div>
+
+  <div class="grid2 mb-16">
+    <div class="card">
+      <div class="card-title">EOD P&L Summary</div>
+      <div id="eod-pnl-table" style="color:var(--muted);text-align:center;padding:20px">
+        No trades to review yet.
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Overnight Hold Decision</div>
+      <div id="eod-overnight" style="color:var(--muted);text-align:center;padding:20px">
+        Run EOD review to see hold recommendations.
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">AI Post-Mortem Analysis</div>
+    <div class="ai-output" id="eod-ai-output">Click "Run EOD Review" to get AI-powered post-mortem analysis for today's trades.</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Mistake Log Update</div>
+    <div id="mistake-log-display">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tag</th><th>Occurrences</th><th>Rule</th><th>Last Triggered</th></tr></thead>
+          <tbody id="mistake-log-tbody">
+            <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Mistake log empty — starts populating after first EOD review.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== JOURNAL ==================== -->
+<div class="page" id="tab-journal">
+  <div class="section-header mb-16">
+    <div>
+      <div class="section-title">📔 Master Trading Journal</div>
+      <div class="section-sub">Cumulative scorecard, capital curve, setup patterns</div>
+    </div>
+    <div class="flex gap-8">
+      <button class="btn" onclick="syncSheetsJournal()">↑ Sync to Google Sheets</button>
+      <button class="btn" onclick="exportJournal()">⬇ Export JSON</button>
+    </div>
+  </div>
+
+  <div class="grid4 mb-16">
+    <div class="metric-tile green">
+      <div class="label">Total Gross P&L</div>
+      <div class="value" id="j-total-pnl">₹0</div>
+      <div class="sub" id="j-sessions">0 sessions</div>
+    </div>
+    <div class="metric-tile blue">
+      <div class="label">All-Time Win Rate</div>
+      <div class="value" id="j-winrate">—%</div>
+      <div class="sub" id="j-wins-losses">0W / 0L</div>
+    </div>
+    <div class="metric-tile yellow">
+      <div class="label">Avg Win / Avg Loss</div>
+      <div class="value" id="j-avg-win">—</div>
+      <div class="sub" id="j-avg-loss">Loss: —</div>
+    </div>
+    <div class="metric-tile">
+      <div class="label">Best Setup Pattern</div>
+      <div class="value" id="j-best-setup" style="font-size:13px">—</div>
+      <div class="sub">by win rate</div>
+    </div>
+  </div>
+
+  <div class="grid2 mb-16">
+    <div class="card">
+      <div class="card-title">Capital Curve</div>
+      <canvas id="capital-chart" height="160"></canvas>
+      <div style="text-align:center;color:var(--muted);font-size:11px;padding-top:8px" id="capital-chart-placeholder">No sessions logged yet.</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Setup Pattern Library</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Pattern</th><th>Trades</th><th>Win %</th><th>Avg R:R</th></tr></thead>
+          <tbody id="pattern-tbody">
+            <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">No patterns yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Session History</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Picks</th><th>Gross P&L</th><th>Net P&L</th><th>Win Rate</th><th>Best Pick</th><th>Mistake Tags</th></tr></thead>
+        <tbody id="session-history-tbody">
+          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">No sessions recorded yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SETTINGS ==================== -->
+<div class="page" id="tab-settings">
+  <div class="section-header mb-16">
+    <div class="section-title">⚙️ Configuration</div>
+    <button class="btn primary" onclick="saveSettings()">💾 Save Settings</button>
+  </div>
+
+  <div class="grid2 mb-16">
+    <div class="card">
+      <div class="card-title">Trading Parameters</div>
+      <div class="form-row">
+        <label>Daily Capital (₹)</label>
+        <input id="cfg-capital" type="number" value="20000">
+      </div>
+      <div class="form-row">
+        <label>Daily Loss Limit (₹)</label>
+        <input id="cfg-loss-limit" type="number" value="1500">
+      </div>
+      <div class="form-row">
+        <label>Max Positions</label>
+        <input id="cfg-max-pos" type="number" value="3">
+      </div>
+      <div class="form-row">
+        <label>Min WCS Score (out of 10)</label>
+        <input id="cfg-min-wcs" type="number" step="0.1" value="6.5">
+      </div>
+      <div class="form-row">
+        <label>Min R:R Ratio</label>
+        <input id="cfg-min-rr" type="number" step="0.1" value="1.5">
+      </div>
+      <div class="form-row">
+        <label>VIX Alert Threshold</label>
+        <input id="cfg-vix-warn" type="number" value="18">
+      </div>
+      <div class="form-row">
+        <label>VIX Danger Threshold (reduce size 30%)</label>
+        <input id="cfg-vix-danger" type="number" value="22">
+      </div>
+      <div class="form-row">
+        <label>EOD Exit Time (IST, HH:MM)</label>
+        <input id="cfg-eod-time" value="15:20">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Anthropic API (AI Analysis)</div>
+      <div class="form-row">
+        <label>API Key</label>
+        <input id="cfg-api-key" type="password" placeholder="sk-ant-...">
+      </div>
+      <div class="form-row">
+        <label>Model</label>
+        <select id="cfg-model">
+          <option value="claude-sonnet-4-20250514">claude-sonnet-4 (Recommended)</option>
+          <option value="claude-opus-4-20250514">claude-opus-4 (Most Powerful)</option>
+        </select>
+      </div>
+      <div style="background:rgba(0,255,136,0.05);border:1px solid rgba(0,255,136,0.2);border-radius:4px;padding:12px;font-size:11px;color:var(--muted);margin-top:8px">
+        ⚡ AI powers: morning scan, candidate scoring, post-mortem analysis, overnight hold decisions. All 9 analysis factors are computed by Claude using yfinance data + web search.
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">Broker Integration</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px" id="broker-pills">
+      <div class="broker-pill selected" onclick="selectBroker('zerodha')" id="bp-zerodha">
+        <div>
+          <div class="broker-name">Zerodha / Kite</div>
+          <div class="broker-desc">MIS orders, API key needed</div>
+        </div>
+      </div>
+      <div class="broker-pill" onclick="selectBroker('groww')" id="bp-groww">
+        <div>
+          <div class="broker-name">Groww</div>
+          <div class="broker-desc">Manual mode (no API)</div>
+        </div>
+      </div>
+      <div class="broker-pill" onclick="selectBroker('manual')" id="bp-manual">
+        <div>
+          <div class="broker-name">Manual / Other</div>
+          <div class="broker-desc">Track only, no auto-execute</div>
+        </div>
+      </div>
+    </div>
+    <div id="broker-config-fields">
+      <div class="form-grid col2">
+        <div class="form-row">
+          <label>Kite API Key</label>
+          <input id="cfg-kite-key" placeholder="Your Kite API Key">
+        </div>
+        <div class="form-row">
+          <label>Kite Access Token</label>
+          <input id="cfg-kite-token" type="password" placeholder="Generated daily via Kite login">
+        </div>
+      </div>
+      <div style="background:rgba(255,107,53,0.07);border:1px solid rgba(255,107,53,0.2);border-radius:4px;padding:12px;font-size:11px;color:var(--muted)">
+        ⚠️ <b>Note:</b> Kite access tokens expire daily. You need to regenerate via the Kite login URL each morning and paste it here before running the morning scan. For production use, implement the Kite Connect OAuth flow.
+      </div>
+      <div class="mt-8">
+        <label>Auto-Execute Orders</label>
+        <select id="cfg-auto-execute">
+          <option value="manual">Manual Only (show order details, I'll place myself)</option>
+          <option value="confirm">Auto-Execute with Confirmation Dialog</option>
+          <option value="auto">Fully Automatic (USE WITH CAUTION)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-16">
+    <div class="card-title">Google Sheets Logging</div>
+    <div class="form-grid col2">
+      <div class="form-row">
+        <label>Spreadsheet ID</label>
+        <input id="cfg-sheet-id" placeholder="From sheets URL: /d/SPREADSHEET_ID/edit">
+      </div>
+      <div class="form-row">
+        <label>Sheet Name (Tab)</label>
+        <input id="cfg-sheet-name" value="Trading Log">
+      </div>
+    </div>
+    <div class="form-row">
+      <label>Google Service Account JSON (paste full JSON)</label>
+      <textarea id="cfg-gsa-json" rows="5" placeholder='{"type":"service_account","project_id":"...","private_key":"...","client_email":"..."}'></textarea>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px">
+      📋 <b>Setup:</b> Create a Google Cloud Project → Enable Sheets API → Create Service Account → Download JSON → Share your spreadsheet with the service account email → Paste JSON above.
+    </div>
+    <div class="mt-8">
+      <button class="btn sm" onclick="testSheetsConnection()">Test Connection</button>
+    </div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<div id="toast-container"></div>
+
+<script>
+// =====================================================
+// STATE MANAGEMENT
+// =====================================================
+const STATE = {
+  capital: 20000,
+  deployedCapital: 0,
+  trades: [],         // active trades
+  closedTrades: [],   // today's closed trades
+  picks: [],          // today's AI-generated picks
+  sessions: [],       // all-time session log
+  mistakeRegistry: {
+    CHASING_ENTRY: { count: 0, rule: 'Never enter if >1.5% above ORB level', last: 'N/A' },
+    FALSE_BREAKOUT: { count: 0, rule: 'Require volume >2x avg in breakout candle', last: 'N/A' },
+    MACRO_OVERRIDE: { count: 0, rule: 'VIX >18: reduce position sizes by 25%', last: 'N/A' },
+    OVERBOUGHT_ENTRY: { count: 0, rule: 'Never LONG when daily RSI >72', last: 'N/A' },
+    SL_TOO_TIGHT: { count: 0, rule: 'Min SL = ATR(14) × 0.8', last: 'N/A' },
+    EARNINGS_RISK: { count: 0, rule: 'Never trade stock with results due in 2 days', last: 'N/A' },
+    WRONG_TREND: { count: 0, rule: 'Never fight stock below 50 DMA for 3+ days', last: 'N/A' },
+    NEWS_BLINDSIDED: { count: 0, rule: 'Always run news search within 30min of open', last: 'N/A' },
+  },
+  setupPatterns: {
+    ORB_BREAKOUT_VOLUME_CONFIRMED: { wins: 0, total: 0, avgRR: 0 },
+    MACD_CROSSOVER_ABOVE_50DMA: { wins: 0, total: 0, avgRR: 0 },
+    RSI_BOUNCE_FROM_30_WITH_CATALYST: { wins: 0, total: 0, avgRR: 0 },
+    SECTOR_ROTATION_ETF_MOMENTUM: { wins: 0, total: 0, avgRR: 0 },
+    GAP_FILL_WITH_VOLUME_REVERSAL: { wins: 0, total: 0, avgRR: 0 },
+  },
+  macroData: null,
+  monitorInterval: null,
+  refreshCountdown: 30,
+  selectedBroker: 'zerodha',
+  settings: {
+    capital: 20000,
+    lossLimit: 1500,
+    maxPositions: 3,
+    minWCS: 6.5,
+    minRR: 1.5,
+    vixWarn: 18,
+    vixDanger: 22,
+    eodTime: '15:20',
+    apiKey: '',
+    model: 'claude-sonnet-4-20250514',
+    kiteKey: '',
+    kiteToken: '',
+    autoExecute: 'manual',
+    sheetId: '',
+    sheetName: 'Trading Log',
+    gsaJson: '',
+  },
+  consecutiveLosses: 0,
+};
+
+// Load from localStorage
+function loadState() {
+  try {
+    const saved = localStorage.getItem('nse_trader_state');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      Object.assign(STATE, parsed);
+    }
+    const savedSettings = localStorage.getItem('nse_trader_settings');
+    if (savedSettings) {
+      Object.assign(STATE.settings, JSON.parse(savedSettings));
+      applySettings();
+    }
+  } catch(e) { console.warn('Load state error:', e); }
+}
+
+function saveState() {
+  const toSave = { trades: STATE.trades, closedTrades: STATE.closedTrades, picks: STATE.picks, sessions: STATE.sessions, mistakeRegistry: STATE.mistakeRegistry, setupPatterns: STATE.setupPatterns, consecutiveLosses: STATE.consecutiveLosses, capital: STATE.capital, deployedCapital: STATE.deployedCapital };
+  localStorage.setItem('nse_trader_state', JSON.stringify(toSave));
+}
+
+function applySettings() {
+  STATE.settings.capital = parseInt(document.getElementById('cfg-capital')?.value || STATE.settings.capital);
+  STATE.capital = STATE.settings.capital;
+  document.getElementById('cfg-capital').value = STATE.settings.capital;
+  document.getElementById('cfg-loss-limit').value = STATE.settings.lossLimit;
+  document.getElementById('cfg-max-pos').value = STATE.settings.maxPositions;
+  document.getElementById('cfg-min-wcs').value = STATE.settings.minWCS;
+  document.getElementById('cfg-min-rr').value = STATE.settings.minRR;
+  document.getElementById('cfg-vix-warn').value = STATE.settings.vixWarn;
+  document.getElementById('cfg-vix-danger').value = STATE.settings.vixDanger;
+  document.getElementById('cfg-eod-time').value = STATE.settings.eodTime;
+  document.getElementById('cfg-api-key').value = STATE.settings.apiKey;
+  document.getElementById('cfg-model').value = STATE.settings.model;
+  document.getElementById('cfg-kite-key').value = STATE.settings.kiteKey;
+  document.getElementById('cfg-kite-token').value = STATE.settings.kiteToken;
+  document.getElementById('cfg-auto-execute').value = STATE.settings.autoExecute;
+  document.getElementById('cfg-sheet-id').value = STATE.settings.sheetId;
+  document.getElementById('cfg-sheet-name').value = STATE.settings.sheetName;
+  document.getElementById('cfg-gsa-json').value = STATE.settings.gsaJson;
+}
+
+// =====================================================
+// NAV
+// =====================================================
+function openTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name)?.classList.add('active');
+  document.querySelector(`.nav-tab[data-tab="${name}"]`)?.classList.add('active');
+}
+
+document.querySelectorAll('.nav-tab').forEach(t => {
+  t.addEventListener('click', () => openTab(t.dataset.tab));
+});
+
+// =====================================================
+// CLOCK & MARKET STATUS
+// =====================================================
+function updateClock() {
+  const now = new Date();
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const ist = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffset);
+  
+  const h = ist.getHours(), m = ist.getMinutes();
+  const dateStr = ist.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const timeStr = ist.toLocaleTimeString('en-IN', { hour12: true });
+  
+  document.getElementById('dash-date-time').textContent = `${dateStr} — ${timeStr} IST`;
+  
+  // Market status
+  const isWeekday = ist.getDay() >= 1 && ist.getDay() <= 5;
+  const isMarketOpen = isWeekday && (h > 9 || (h === 9 && m >= 15)) && (h < 15 || (h === 15 && m <= 30));
+  const isPreOpen = isWeekday && h === 9 && m < 15;
+  
+  const dot = document.getElementById('market-dot');
+  const txt = document.getElementById('market-status-txt');
+  
+  if (isMarketOpen) {
+    dot.className = 'dot live';
+    txt.textContent = 'Market OPEN';
+    txt.style.color = 'var(--green)';
+  } else if (isPreOpen) {
+    dot.className = 'dot warn';
+    txt.textContent = 'Pre-open Session';
+    txt.style.color = 'var(--warn)';
+  } else {
+    dot.className = 'dot';
+    txt.textContent = isWeekday ? 'Market Closed' : 'Weekend';
+    txt.style.color = '';
+  }
+}
+
+setInterval(updateClock, 1000);
+updateClock();
+
+// =====================================================
+// LOGGING
+// =====================================================
+function addLog(msg, type = 'info') {
+  const log = document.getElementById('activity-log');
+  const now = new Date();
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const ist = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffset);
+  const time = ist.toLocaleTimeString('en-IN', { hour12: false });
+  
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">${time}</span><span class="log-${type}">${msg}</span>`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+// =====================================================
+// TOASTS
+// =====================================================
+function toast(title, msg = '', type = 'success') {
+  const tc = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.innerHTML = `<div class="toast-title">${title}</div>${msg ? `<div class="toast-msg">${msg}</div>` : ''}`;
+  tc.appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+// =====================================================
+// DASHBOARD REFRESH
+// =====================================================
+function refreshDashboard() {
+  // KPIs
+  const totalPnL = STATE.trades.reduce((s, t) => {
+    if (t.currentPnL !== undefined) return s + t.currentPnL;
+    return s;
+  }, 0) + STATE.closedTrades.reduce((s, t) => s + (t.realizedPnL || 0), 0);
+  
+  const deployed = STATE.trades.reduce((s, t) => s + (t.entry * t.qty), 0);
+  
+  document.getElementById('kpi-pnl').textContent = formatRs(totalPnL);
+  document.getElementById('kpi-pnl').style.color = totalPnL >= 0 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('kpi-pnl-pct').textContent = `${((totalPnL / STATE.settings.capital) * 100).toFixed(2)}% of ₹${STATE.settings.capital.toLocaleString('en-IN')}`;
+  document.getElementById('kpi-deployed').textContent = formatRs(deployed);
+  document.getElementById('kpi-cash').textContent = `${formatRs(STATE.settings.capital - deployed)} cash free`;
+  document.getElementById('kpi-active').textContent = STATE.trades.length;
+  document.getElementById('header-capital').textContent = formatRs(STATE.settings.capital - deployed);
+  
+  // Win rate
+  const allClosed = [...STATE.closedTrades, ...STATE.sessions.flatMap(s => s.trades || [])];
+  const wins = allClosed.filter(t => (t.realizedPnL || 0) > 0).length;
+  const total = allClosed.length;
+  document.getElementById('kpi-winrate').textContent = total > 0 ? `${Math.round(wins/total*100)}%` : '—';
+  document.getElementById('kpi-sessions').textContent = `${STATE.sessions.length} sessions logged`;
+  
+  // Picks summary
+  renderPicksSummary();
+  renderMistakeLog();
+  renderJournal();
+}
+
+function formatRs(v) {
+  const abs = Math.abs(v);
+  const sign = v < 0 ? '-' : '';
+  return `${sign}₹${abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+// =====================================================
+// MACRO DATA FETCH (via AI)
+// =====================================================
+async function fetchMacroData() {
+  const spinner = document.getElementById('macro-spinner');
+  spinner.style.display = 'inline-block';
+  document.getElementById('macro-badge').textContent = 'Fetching...';
+  
+  addLog('Fetching macro data...', 'info');
+  
+  const apiKey = STATE.settings.apiKey;
+  if (!apiKey) {
+    toast('API Key Missing', 'Add your Anthropic API key in Settings', 'error');
+    spinner.style.display = 'none';
+    return;
+  }
+
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const prompt = `You are an Indian intraday trader's assistant. Today is ${today}.
+
+Search the web and provide the following macro data in EXACT JSON format (no markdown, no extra text):
+{
+  "sgxGap": "+X pts or -X pts",
+  "sgxBias": "bullish|bearish|neutral",
+  "vix": "XX.XX",
+  "vixBias": "bullish|bearish|caution",
+  "usOvernight": "+X.X% or -X.X%",
+  "usBias": "bullish|bearish|neutral",
+  "fiiFlow": "Buy ₹XXXCr or Sell ₹XXXCr",
+  "fiiBias": "bullish|bearish|neutral",
+  "crude": "+X.X% or -X.X%",
+  "crudeBias": "bullish|bearish|neutral",
+  "overallBias": "bullish|bearish|neutral|cautious",
+  "summary": "2 sentence macro summary",
+  "topSectors": ["Sector1", "Sector2"],
+  "avoidSectors": ["Sector1"]
+}`;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model: STATE.settings.model,
+        max_tokens: 1000,
+        tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await res.json();
+    const text = data.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    
+    // Try to extract JSON
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      const macro = JSON.parse(jsonMatch[0]);
+      STATE.macroData = macro;
+      renderMacroScorecard(macro);
+      document.getElementById('macro-badge').textContent = 'Live Data';
+      addLog('Macro data fetched successfully', 'success');
+    } else {
+      throw new Error('Could not parse macro JSON');
+    }
+  } catch(e) {
+    addLog(`Macro fetch error: ${e.message}`, 'error');
+    toast('Macro Fetch Failed', e.message, 'error');
+    document.getElementById('macro-badge').textContent = 'Error';
+  }
+  spinner.style.display = 'none';
+}
+
+function renderMacroScorecard(m) {
+  const setField = (idVal, idBias, val, bias) => {
+    const el = document.getElementById(idVal);
+    const bEl = document.getElementById(idBias);
+    if (el) el.textContent = val;
+    if (bEl) {
+      bEl.textContent = bias;
+      bEl.className = `bias-pill bias-${bias === 'bullish' ? 'bull' : bias === 'bearish' ? 'bear' : 'neut'}`;
+    }
+  };
+  setField('mac-sgx', 'mac-sgx-bias', m.sgxGap, m.sgxBias);
+  setField('mac-vix', 'mac-vix-bias', m.vix, m.vixBias);
+  setField('mac-us', 'mac-us-bias', m.usOvernight, m.usBias);
+  setField('mac-fii', 'mac-fii-bias', m.fiiFlow, m.fiiBias);
+  setField('mac-crude', 'mac-crude-bias', m.crude, m.crudeBias);
+  setField('mac-overall', 'mac-overall-bias', m.overallBias.toUpperCase(), m.overallBias);
+}
+
+// =====================================================
+// MORNING SCAN
+// =====================================================
+let scanRunning = false;
+
+function setStep(n, status) {
+  const el = document.getElementById(`step-${n}`);
+  if (!el) return;
+  el.style.borderColor = status === 'active' ? 'var(--accent)' : status === 'done' ? 'var(--green)' : status === 'error' ? 'var(--red)' : 'var(--border)';
+  el.style.color = status === 'active' ? 'var(--accent)' : status === 'done' ? 'var(--green)' : status === 'error' ? 'var(--red)' : 'var(--muted)';
+  el.style.background = status === 'active' ? 'rgba(0,255,136,0.05)' : status === 'done' ? 'rgba(0,201,110,0.05)' : 'transparent';
+  if (status === 'done') {
+    const labels = ['', '1. Macro ✓', '2. Sectors ✓', '3. Screener ✓', '4. Analysis ✓', '5. Scoring ✓', '6. Picks ✓'];
+    el.textContent = labels[n];
+  }
+}
+
+async function streamToOutput(text, targetId = 'morning-ai-output', append = false) {
+  const el = document.getElementById(targetId);
+  if (!append) el.textContent = '';
+  el.classList.add('typing-cursor');
+  // Simulate streaming word by word
+  const words = text.split(' ');
+  for (let i = 0; i < words.length; i++) {
+    el.textContent += (i === 0 && !append ? '' : ' ') + words[i];
+    el.scrollTop = el.scrollHeight;
+    await sleep(8);
+  }
+  el.classList.remove('typing-cursor');
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function callClaude(prompt, useWebSearch = true) {
+  const apiKey = STATE.settings.apiKey;
+  if (!apiKey) throw new Error('No API key configured. Go to Settings → API Key.');
+
+  const body = {
+    model: STATE.settings.model,
+    max_tokens: 2000,
+    messages: [{ role: 'user', content: prompt }]
+  };
+  if (useWebSearch) {
+    body.tools = [{ type: 'web_search_20250305', name: 'web_search' }];
+  }
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01'
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.error?.message || `API error ${res.status}`);
+  }
+
+  const data = await res.json();
+  return data.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+}
+
+async function runMorningScan() {
+  if (scanRunning) return;
+  if (!STATE.settings.apiKey) {
+    toast('API Key Required', 'Go to Settings and add your Anthropic API key.', 'error');
+    return;
+  }
+  scanRunning = true;
+  document.getElementById('btn-run-scan').disabled = true;
+  document.getElementById('btn-run-scan').textContent = '⏳ Running...';
+  document.getElementById('picks-output-section').style.display = 'none';
+
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const mistakeRules = Object.entries(STATE.mistakeRegistry)
+    .filter(([, v]) => v.count > 0)
+    .map(([k, v]) => `${k}: ${v.rule}`)
+    .join('\n');
+
+  try {
+    // STEP 1: MACRO
+    setStep(1, 'active');
+    await streamToOutput(`🌍 STEP 1 — MACRO & MARKET SENTIMENT SCAN\n═══════════════════════════════════════\nSearching: SGX Nifty, India VIX, US markets, FII/DII data, crude oil...\n`);
+    addLog('Running macro sentiment scan...', 'info');
+
+    const macroResult = await callClaude(`You are an NSE intraday trader. Today is ${today}.
+Search for:
+1. SGX Nifty gap
+2. India VIX level
+3. US markets close last night (Dow, Nasdaq)
+4. FII/DII activity on NSE
+5. Crude oil price change
+
+Provide a structured macro scorecard with each signal and overall bias (bullish/bearish/neutral/cautious).
+Also identify the top 2 sectors showing momentum today and 1 sector to avoid.
+Keep response concise and structured.`);
+
+    await streamToOutput('\n' + macroResult + '\n', 'morning-ai-output', true);
+    setStep(1, 'done');
+    addLog('Macro scan complete', 'success');
+    await sleep(500);
+
+    // STEP 2: SECTORS
+    setStep(2, 'active');
+    await streamToOutput('\n\n🏭 STEP 2 — SECTOR ROTATION SCAN\n═══════════════════════════════════════\n', 'morning-ai-output', true);
+    addLog('Scanning sector momentum...', 'info');
+
+    const sectorResult = await callClaude(`Today is ${today}. Search for NSE sector performance today.
+Which sectors are showing bullish momentum? Which should be avoided?
+Focus on: Banking, IT, FMCG, Auto, Metal, Pharma, Energy, Real Estate.
+Provide sector momentum scores (bullish/neutral/bearish) for each.`);
+
+    await streamToOutput(sectorResult + '\n', 'morning-ai-output', true);
+    document.getElementById('sector-momentum').innerHTML = sectorResult.replace(/\n/g, '<br>').substring(0, 500);
+    setStep(2, 'done');
+    addLog('Sector scan complete', 'success');
+    await sleep(500);
+
+    // STEP 3: CANDIDATE SCREENER
+    setStep(3, 'active');
+    await streamToOutput('\n\n📡 STEP 3 — CANDIDATE SCREENER\n═══════════════════════════════════════\n', 'morning-ai-output', true);
+    addLog('Screening candidates from Nifty 200...', 'info');
+
+    const screenResult = await callClaude(`Today is ${today}. You are screening NSE stocks for intraday trading.
+Search for:
+1. NSE stocks with unusual volume or breakout setups today
+2. Stocks near 52-week highs/lows
+3. Stocks with recent news catalysts (earnings, upgrades, deals)
+4. Sector ETFs showing momentum
+
+Generate a watchlist of 6-8 best candidates for intraday trading today from Nifty 50 + Nifty 200.
+For each candidate give: ticker (.NS format), setup type, key reason.
+Format as a numbered list.`);
+
+    await streamToOutput(screenResult + '\n', 'morning-ai-output', true);
+    
+    // Parse candidates roughly
+    const candidateLines = screenResult.match(/\d+\.\s+\*?\*?([A-Z][A-Z0-9\-&]+)(?:\.NS)?/g) || [];
+    const candidates = candidateLines.map(l => {
+      const match = l.match(/([A-Z][A-Z0-9\-&]+)(?:\.NS)?/);
+      return match ? match[1] + '.NS' : null;
+    }).filter(Boolean);
+    
+    document.getElementById('candidates-count').textContent = candidates.length || '~8';
+    document.getElementById('candidates-list').innerHTML = candidates.length > 0
+      ? candidates.map(c => `<div style="display:inline-block;padding:3px 8px;margin:3px;border:1px solid var(--border);border-radius:3px;font-size:11px">${c}</div>`).join('')
+      : '<div style="font-size:11px;color:var(--muted)">Candidates identified in stream above.</div>';
+    
+    setStep(3, 'done');
+    addLog(`${candidates.length || 8} candidates identified`, 'success');
+    await sleep(500);
+
+    // STEP 4: DEEP ANALYSIS
+    setStep(4, 'active');
+    await streamToOutput('\n\n🔬 STEP 4 — DEEP ANALYSIS (9 Factors)\n═══════════════════════════════════════\n', 'morning-ai-output', true);
+    addLog('Running 9-factor deep analysis...', 'info');
+
+    const analysisPrompt = `Today is ${today}. You are an NSE intraday trader analyzing candidates.
+
+ACTIVE MISTAKE RULES TO CHECK:
+${mistakeRules || 'None yet (first session)'}
+
+For the top 3-4 candidates identified, run a deep 9-factor analysis:
+1. Price Action & Trend (200/50/20 DMA position)
+2. Technical Indicators (RSI, MACD, Bollinger Bands, Volume)
+3. Fundamental Quality (P/E, revenue growth, debt/equity)
+4. DCF/Intrinsic Value (analyst target vs current price)
+5. News & Catalyst (last 48h news)
+6. Market Sentiment (PCR, OI data)
+7. Institutional Activity (FII/bulk deals)
+8. Intraday Setup Quality (ORB, gap, prior day levels)
+9. Risk/Reward Ratio (calculate Entry/SL/T1/T2)
+
+For each stock, compute a Weighted Composite Score (WCS) out of 10.
+Only recommend stocks with WCS >= ${STATE.settings.minWCS} and R:R >= ${STATE.settings.minRR}.
+
+Search for current prices and technicals for each candidate.`;
+
+    const analysisResult = await callClaude(analysisPrompt);
+    await streamToOutput(analysisResult + '\n', 'morning-ai-output', true);
+    setStep(4, 'done');
+    addLog('Deep analysis complete', 'success');
+    await sleep(500);
+
+    // STEP 5: SCORING
+    setStep(5, 'active');
+    await streamToOutput('\n\n🏆 STEP 5 — COMPOSITE SCORING & SELECTION\n═══════════════════════════════════════\n', 'morning-ai-output', true);
+    addLog('Computing WCS scores and position sizing...', 'info');
+
+    const scoringPrompt = `Based on your analysis above for ${today}, now:
+
+1. Rank all candidates by Weighted Composite Score (WCS)
+2. Select TOP 1-3 picks where WCS >= ${STATE.settings.minWCS} and R:R >= ${STATE.settings.minRR}
+3. For each pick, compute position size from capital ₹${STATE.settings.capital}:
+   - WCS 9.0-10.0: 60-70% capital
+   - WCS 8.0-8.9: 40-55%
+   - WCS 7.0-7.9: 25-35%
+   - WCS 6.5-6.9: 15-25%
+4. Output FINAL PICKS as JSON array:
+[
+  {
+    "ticker": "SYMBOL.NS",
+    "name": "Company Name",
+    "direction": "LONG or SHORT",
+    "wcs": 7.8,
+    "confidence": 80,
+    "setup": "Setup description",
+    "entry": 1234.50,
+    "sl": 1210.00,
+    "t1": 1265.00,
+    "t2": 1295.00,
+    "qty": 15,
+    "capital": 18517,
+    "rrRatio": 2.3,
+    "technicalReason": "...",
+    "fundamentalReason": "...",
+    "catalyst": "...",
+    "keyRisk": "...",
+    "overnightTrigger": "Hold if price > X% above entry by 3:15 PM"
+  }
+]
+Return ONLY the JSON array, nothing else.`;
+
+    const scoringResult = await callClaude(scoringPrompt, false);
+    await streamToOutput('\nFinalizing picks...\n', 'morning-ai-output', true);
+    
+    // Parse picks JSON
+    try {
+      const jsonMatch = scoringResult.match(/\[[\s\S]*\]/);
+      if (jsonMatch) {
+        STATE.picks = JSON.parse(jsonMatch[0]);
+      }
+    } catch(e) {
+      addLog('Could not parse picks JSON, showing raw output', 'warn');
+    }
+    
+    setStep(5, 'done');
+    addLog('Scoring complete', 'success');
+    await sleep(500);
+
+    // STEP 6: FINAL OUTPUT
+    setStep(6, 'active');
+    await streamToOutput('\n\n🎯 STEP 6 — FINAL PICKS GENERATED\n═══════════════════════════════════════\n', 'morning-ai-output', true);
+    addLog('Generating final pick cards...', 'info');
+
+    if (STATE.picks.length > 0) {
+      renderPickCards();
+      document.getElementById('picks-output-section').style.display = 'block';
+      document.getElementById('picks-count-badge').textContent = `${STATE.picks.length} picks`;
+      await streamToOutput(`\n✅ ${STATE.picks.length} picks generated. Scroll down to see pick cards.\n`, 'morning-ai-output', true);
+    } else {
+      // Fallback: generate from text analysis
+      const fallbackResult = await callClaude(`Based on your analysis for ${today}, give me the top 2 picks with exact Entry, SL, T1, T2 prices and reasoning. Format clearly.`);
+      await streamToOutput('\n' + fallbackResult, 'morning-ai-output', true);
+    }
+
+    setStep(6, 'done');
+    saveState();
+    refreshDashboard();
+    toast('Morning Scan Complete! 🎯', `${STATE.picks.length} picks generated`, 'success');
+    addLog(`Morning scan complete. ${STATE.picks.length} picks generated.`, 'success');
+
+  } catch(e) {
+    addLog(`Scan error: ${e.message}`, 'error');
+    toast('Scan Error', e.message, 'error');
+    await streamToOutput(`\n\n❌ ERROR: ${e.message}`, 'morning-ai-output', true);
+  }
+
+  scanRunning = false;
+  document.getElementById('btn-run-scan').disabled = false;
+  document.getElementById('btn-run-scan').textContent = '▶ Run Full Scan';
+}
+
+function resetScan() {
+  STATE.picks = [];
+  document.getElementById('morning-ai-output').textContent = 'Scan reset. Click "Run Full Scan" to begin.';
+  document.getElementById('picks-output-section').style.display = 'none';
+  document.getElementById('picks-cards').innerHTML = '';
+  document.getElementById('candidates-list').innerHTML = 'No candidates yet.';
+  document.getElementById('candidates-count').textContent = '0';
+  [1,2,3,4,5,6].forEach(n => setStep(n, 'pending'));
+  ['step-1','step-2','step-3','step-4','step-5','step-6'].forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.style.borderColor = '';
+      el.style.color = '';
+      el.style.background = '';
+      el.textContent = `${i+1}. ${['Macro','Sectors','Screener','Deep Analysis','Scoring','Final Picks'][i]}`;
+    }
+  });
+}
+
+// =====================================================
+// PICK CARDS
+// =====================================================
+function renderPickCards() {
+  const container = document.getElementById('picks-cards');
+  container.innerHTML = '';
+
+  STATE.picks.forEach((pick, i) => {
+    const rrFormatted = pick.rrRatio?.toFixed(1) || '—';
+    const dir = pick.direction || 'LONG';
+    const dirClass = dir === 'LONG' ? 'long' : 'short';
+    const capPct = pick.capital ? Math.round(pick.capital / STATE.settings.capital * 100) : '—';
+    
+    const card = document.createElement('div');
+    card.className = 'pick-card';
+    card.innerHTML = `
+      <div class="pick-card-header">
+        <div>
+          <div class="pick-ticker">${pick.ticker || pick.name || 'PICK #' + (i+1)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px">${pick.setup || ''}</div>
+        </div>
+        <div class="pick-meta">
+          <div class="tag ${dirClass}">${dir}</div>
+          <div class="wcs-bar">
+            WCS: <span class="wcs-score">${pick.wcs?.toFixed(1) || '—'}/10</span>
+          </div>
+          <div style="font-size:11px;color:var(--muted)">Conf: <b style="color:var(--accent)">${pick.confidence || '—'}%</b></div>
+          <div style="font-size:11px;color:var(--muted)">R:R <b style="color:var(--accent3)">${rrFormatted}:1</b></div>
+        </div>
+      </div>
+      <div class="pick-levels">
+        <div class="pick-level entry">
+          <div class="pl-label">Entry</div>
+          <div class="pl-val">₹${pick.entry?.toFixed(2) || '—'}</div>
+        </div>
+        <div class="pick-level sl">
+          <div class="pl-label">Stop Loss</div>
+          <div class="pl-val">₹${pick.sl?.toFixed(2) || '—'}</div>
+        </div>
+        <div class="pick-level t1">
+          <div class="pl-label">Target 1 (50%)</div>
+          <div class="pl-val">₹${pick.t1?.toFixed(2) || '—'}</div>
+        </div>
+        <div class="pick-level t2">
+          <div class="pl-label">Target 2 (50%)</div>
+          <div class="pl-val">₹${pick.t2?.toFixed(2) || '—'}</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border)">
+        <div style="background:var(--card);padding:10px 14px;font-size:11px">
+          <div class="muted" style="margin-bottom:3px">Qty × Capital</div>
+          <b>${pick.qty || '—'} shares</b> / ₹${(pick.capital || 0).toLocaleString('en-IN')} (${capPct}%)
+        </div>
+        <div style="background:var(--card);padding:10px 14px;font-size:11px">
+          <div class="muted" style="margin-bottom:3px">Technical Signal</div>
+          ${pick.technicalReason || '—'}
+        </div>
+        <div style="background:var(--card);padding:10px 14px;font-size:11px">
+          <div class="muted" style="margin-bottom:3px">Catalyst</div>
+          ${pick.catalyst || '—'}
+        </div>
+      </div>
+      <div class="pick-footer">
+        <div style="font-size:11px;color:var(--muted)">⚠️ Risk: ${pick.keyRisk || '—'}</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn sm" onclick="showOrderDetails(${i})">📋 Order Details</button>
+          <button class="btn sm primary" onclick="executePick(${i})">⚡ Execute Trade</button>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function renderPicksSummary() {
+  const empty = document.getElementById('picks-summary-empty');
+  const list = document.getElementById('picks-summary-list');
+  
+  if (STATE.picks.length === 0) {
+    empty.style.display = 'block';
+    list.style.display = 'none';
+    return;
+  }
+  
+  empty.style.display = 'none';
+  list.style.display = 'block';
+  list.innerHTML = STATE.picks.map((p, i) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(26,32,48,0.5)">
+      <div style="display:flex;gap:10px;align-items:center">
+        <span class="tag ${p.direction?.toLowerCase() === 'long' ? 'long' : 'short'}">${p.direction || 'LONG'}</span>
+        <b>${p.ticker || 'Pick ' + (i+1)}</b>
+        <span class="muted small">${p.setup?.substring(0, 40) || ''}</span>
+      </div>
+      <div style="display:flex;gap:16px;align-items:center">
+        <span style="font-size:12px">Entry: <b>₹${p.entry?.toFixed(2) || '—'}</b></span>
+        <span style="font-size:12px">SL: <b style="color:var(--red)">₹${p.sl?.toFixed(2) || '—'}</b></span>
+        <span style="font-size:12px">T2: <b style="color:var(--accent)">₹${p.t2?.toFixed(2) || '—'}</b></span>
+        <span style="font-size:12px;color:var(--accent)">WCS: ${p.wcs?.toFixed(1) || '—'}</span>
+        <button class="btn sm" onclick="openTab('morning');renderPickCards();document.getElementById('picks-output-section').style.display='block'">View</button>
+      </div>
+    </div>
+  `).join('');
+  document.getElementById('picks-count-badge').textContent = `${STATE.picks.length} picks`;
+}
+
+// =====================================================
+// ORDER EXECUTION
+// =====================================================
+function showOrderDetails(pickIdx) {
+  const pick = STATE.picks[pickIdx];
+  if (!pick) return;
+  const broker = STATE.settings.kiteKey ? 'Zerodha Kite' : 'Manual';
+  const msg = `
+TRADE ORDER — ${pick.ticker}
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+Direction: ${pick.direction}
+Quantity:  ${pick.qty} shares
+Order Type: LIMIT (MIS for intraday)
+Entry:     ₹${pick.entry?.toFixed(2)}
+Stop Loss: ₹${pick.sl?.toFixed(2)}
+Target 1:  ₹${pick.t1?.toFixed(2)} → Book 50%
+Target 2:  ₹${pick.t2?.toFixed(2)} → Book 50%
+Capital:   ₹${pick.capital?.toLocaleString('en-IN')}
+━━━━━━━━━━━━━━━━━━━━━━━━━━
+Broker: ${broker}
+Auto-Execute: ${STATE.settings.autoExecute}
+  `.trim();
+  
+  alert(msg); // In production, replace with modal
+}
+
+async function executePick(pickIdx) {
+  const pick = STATE.picks[pickIdx];
+  if (!pick) return;
+
+  // Check if already in trades
+  if (STATE.trades.find(t => t.ticker === pick.ticker)) {
+    toast('Already Tracking', `${pick.ticker} is already in your active trades`, 'warn');
+    return;
+  }
+
+  // Attempt broker execution
+  if (STATE.settings.kiteKey && STATE.settings.kiteToken && STATE.settings.autoExecute !== 'manual') {
+    const confirm = STATE.settings.autoExecute === 'confirm' 
+      ? window.confirm(`Execute ${pick.direction} ${pick.qty} shares of ${pick.ticker} at ₹${pick.entry?.toFixed(2)}?`)
+      : true;
+    
+    if (confirm) {
+      await executeKiteOrder(pick);
+    }
+  } else {
+    toast('Manual Order Required', `Place ${pick.direction} order: ${pick.qty} × ${pick.ticker} at ₹${pick.entry?.toFixed(2)} (MIS)`, 'warn');
+  }
+
+  // Add to trade tracker regardless
+  const trade = {
+    id: Date.now(),
+    ticker: pick.ticker,
+    name: pick.name || pick.ticker,
+    direction: pick.direction || 'LONG',
+    qty: pick.qty,
+    entry: pick.entry,
+    sl: pick.sl,
+    t1: pick.t1,
+    t2: pick.t2,
+    ltp: pick.entry,
+    currentPnL: 0,
+    status: 'ACTIVE',
+    addedAt: new Date().toISOString(),
+    orderId: null,
+    t1Hit: false,
+    t2Hit: false,
+    slHit: false,
+    qtyRemaining: pick.qty,
+  };
+
+  STATE.trades.push(trade);
+  saveState();
+  refreshDashboard();
+  renderTradesTable();
+  openTab('trades');
+  toast('Trade Added', `${pick.ticker} added to monitoring`, 'success');
+  addLog(`Trade added: ${pick.direction} ${pick.qty}x${pick.ticker} @ ₹${pick.entry?.toFixed(2)}`, 'success');
+}
+
+async function executeKiteOrder(pick) {
+  // Zerodha Kite API integration
+  try {
+    const orderData = {
+      tradingsymbol: pick.ticker.replace('.NS', ''),
+      exchange: 'NSE',
+      transaction_type: pick.direction === 'LONG' ? 'BUY' : 'SELL',
+      quantity: pick.qty,
+      product: 'MIS',
+      order_type: 'LIMIT',
+      price: pick.entry,
+      validity: 'DAY',
+    };
+
+    // Note: Kite API requires server-side proxy due to CORS
+    // In production, route this through your backend server
+    toast('Broker Order', 'Kite API requires a backend proxy. Order details shown for manual entry.', 'warn');
+    addLog('Kite order preparation: ' + JSON.stringify(orderData), 'info');
+  } catch(e) {
+    toast('Broker Error', e.message, 'error');
+  }
+}
+
+// =====================================================
+// TRADE MONITOR
+// =====================================================
+let monitorActive = false;
+
+function toggleMonitor() {
+  if (monitorActive) {
+    clearInterval(STATE.monitorInterval);
+    STATE.monitorInterval = null;
+    monitorActive = false;
+    document.getElementById('btn-toggle-monitor').textContent = '▶ Start Monitor';
+    document.getElementById('refresh-countdown').textContent = '—';
+    addLog('Trade monitor stopped', 'warn');
+  } else {
+    monitorActive = true;
+    document.getElementById('btn-toggle-monitor').textContent = '⏹ Stop Monitor';
+    addLog('Trade monitor started (30s refresh)', 'info');
+    refreshTrades();
+    startCountdown();
+  }
+}
+
+function startCountdown() {
+  STATE.refreshCountdown = 30;
+  if (STATE.monitorInterval) clearInterval(STATE.monitorInterval);
+  
+  const tick = setInterval(() => {
+    if (!monitorActive) { clearInterval(tick); return; }
+    STATE.refreshCountdown--;
+    document.getElementById('refresh-countdown').textContent = `${STATE.refreshCountdown}s`;
+    if (STATE.refreshCountdown <= 0) {
+      clearInterval(tick);
+      refreshTrades().then(() => startCountdown());
+    }
+  }, 1000);
+  STATE.monitorInterval = tick;
+}
+
+async function refreshTrades() {
+  if (STATE.trades.length === 0) return;
+  addLog('Refreshing trade prices...', 'info');
+  
+  for (const trade of STATE.trades) {
+    if (trade.status !== 'ACTIVE') continue;
+    try {
+      // Fetch LTP via yfinance through AI (simplified - in production use direct NSE feed)
+      const ltp = await fetchLTP(trade.ticker);
+      if (ltp) {
+        trade.ltp = ltp;
+        
+        if (trade.direction === 'LONG') {
+          trade.currentPnL = (ltp - trade.entry) * trade.qtyRemaining;
+          checkLevels(trade, ltp);
+        } else {
+          trade.currentPnL = (trade.entry - ltp) * trade.qtyRemaining;
+          checkLevels(trade, ltp);
+        }
+      }
+    } catch(e) {
+      addLog(`Price fetch error for ${trade.ticker}: ${e.message}`, 'warn');
+    }
+  }
+  
+  renderTradesTable();
+  refreshDashboard();
+  saveState();
+}
+
+async function fetchLTP(ticker) {
+  // Try to get via AI with web search — in production, use NSE direct API or WebSocket
+  if (!STATE.settings.apiKey) return null;
+  
+  try {
+    const result = await callClaude(`What is the current NSE price of ${ticker}? Search and return ONLY the number (e.g. 1234.55), nothing else.`);
+    const price = parseFloat(result.trim().replace(/[^0-9.]/g, ''));
+    return isNaN(price) ? null : price;
+  } catch(e) {
+    return null;
+  }
+}
+
+function checkLevels(trade, ltp) {
+  const dir = trade.direction;
+  const prev = trade.status;
+  
+  if (dir === 'LONG') {
+    if (ltp <= trade.sl && !trade.slHit) {
+      trade.slHit = true;
+      trade.status = 'SL_HIT';
+      triggerAlert(trade, 'SL_HIT', ltp);
+    } else if (ltp >= trade.t2 && !trade.t2Hit) {
+      trade.t2Hit = true;
+      trade.status = 'T2_HIT';
+      triggerAlert(trade, 'T2_HIT', ltp);
+    } else if (ltp >= trade.t1 && !trade.t1Hit) {
+      trade.t1Hit = true;
+      trade.status = 'T1_HIT';
+      triggerAlert(trade, 'T1_HIT', ltp);
+      // Move SL to entry after T1
+      trade.sl = trade.entry;
+      trade.qtyRemaining = Math.floor(trade.qty / 2);
+      addLog(`${trade.ticker} T1 hit — SL moved to entry, booking 50%`, 'success');
+    }
+  } else { // SHORT
+    if (ltp >= trade.sl && !trade.slHit) {
+      trade.slHit = true;
+      trade.status = 'SL_HIT';
+      triggerAlert(trade, 'SL_HIT', ltp);
+    } else if (ltp <= trade.t2 && !trade.t2Hit) {
+      trade.t2Hit = true;
+      trade.status = 'T2_HIT';
+      triggerAlert(trade, 'T2_HIT', ltp);
+    } else if (ltp <= trade.t1 && !trade.t1Hit) {
+      trade.t1Hit = true;
+      trade.status = 'T1_HIT';
+      triggerAlert(trade, 'T1_HIT', ltp);
+      trade.sl = trade.entry;
+      trade.qtyRemaining = Math.floor(trade.qty / 2);
+    }
+  }
+}
+
+function triggerAlert(trade, event, price) {
+  const msgs = {
+    'SL_HIT': { title: '🛑 Stop Loss Hit!', msg: `${trade.ticker} hit SL at ₹${price?.toFixed(2)}. Exiting position.`, type: 'error' },
+    'T1_HIT': { title: '🎯 Target 1 Hit!', msg: `${trade.ticker} reached T1 ₹${price?.toFixed(2)}. Booking 50%.`, type: 'success' },
+    'T2_HIT': { title: '🎯🎯 Target 2 Hit!', msg: `${trade.ticker} reached T2 ₹${price?.toFixed(2)}. Full exit.`, type: 'success' },
+  };
+  
+  const m = msgs[event];
+  if (m) {
+    toast(m.title, m.msg, m.type);
+    addLog(`${trade.ticker}: ${event} @ ₹${price?.toFixed(2)}`, event === 'SL_HIT' ? 'error' : 'success');
+    
+    // Browser notification
+    if (Notification.permission === 'granted') {
+      new Notification(m.title, { body: m.msg });
+    }
+    
+    // Auto-close on SL/T2
+    if (event === 'SL_HIT' || event === 'T2_HIT') {
+      closeTrade(trade.id, price, event);
+    }
+  }
+}
+
+function closeTrade(tradeId, exitPrice, reason) {
+  const idx = STATE.trades.findIndex(t => t.id === tradeId);
+  if (idx === -1) return;
+  
+  const trade = STATE.trades[idx];
+  const ep = exitPrice || trade.ltp;
+  
+  let realizedPnL;
+  if (trade.direction === 'LONG') {
+    realizedPnL = (ep - trade.entry) * trade.qtyRemaining;
+  } else {
+    realizedPnL = (trade.entry - ep) * trade.qtyRemaining;
+  }
+
+  const closedTrade = {
+    ...trade,
+    exitPrice: ep,
+    exitReason: reason || 'MANUAL',
+    realizedPnL,
+    closedAt: new Date().toISOString()
+  };
+
+  STATE.closedTrades.push(closedTrade);
+  STATE.trades.splice(idx, 1);
+  saveState();
+  renderTradesTable();
+  refreshDashboard();
+  addLog(`Trade closed: ${trade.ticker} @ ₹${ep?.toFixed(2)} | P&L: ${formatRs(realizedPnL)}`, realizedPnL >= 0 ? 'success' : 'error');
+}
+
+function renderTradesTable() {
+  const tbody = document.getElementById('trades-table-body');
+  const allTrades = [...STATE.trades, ...STATE.closedTrades.slice(-5)];
+  
+  if (allTrades.length === 0) {
+    tbody.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted)">No trades. Generate picks and execute to see them here.</div>';
+    return;
+  }
+
+  tbody.innerHTML = allTrades.map(t => {
+    const isOpen = STATE.trades.find(x => x.id === t.id);
+    const pnlColor = (t.currentPnL || t.realizedPnL || 0) >= 0 ? 'var(--green)' : 'var(--red)';
+    const statusTag = {
+      'ACTIVE': '<span class="tag active">ACTIVE</span>',
+      'T1_HIT': '<span class="tag t1hit">T1 HIT</span>',
+      'T2_HIT': '<span class="tag t2hit">T2 HIT</span>',
+      'SL_HIT': '<span class="tag sl">SL HIT</span>',
+      'CLOSED': '<span class="tag closed">CLOSED</span>',
+    }[t.status] || `<span class="tag closed">${t.status}</span>`;
+
+    const pnl = isOpen ? (t.currentPnL || 0) : (t.realizedPnL || 0);
+    const ltpDisplay = t.ltp ? `₹${t.ltp.toFixed(2)}` : '—';
+    
+    return `<div class="monitor-row">
+      <span><b>${t.ticker}</b></span>
+      <span class="tag ${t.direction?.toLowerCase() === 'long' ? 'long' : 'short'}">${t.direction}</span>
+      <span>₹${t.entry?.toFixed(2) || '—'}</span>
+      <span>${ltpDisplay}</span>
+      <span style="color:var(--red)">₹${t.sl?.toFixed(2) || '—'}</span>
+      <span style="color:var(--warn)">₹${t.t1?.toFixed(2) || '—'}</span>
+      <span style="color:var(--accent)">₹${t.t2?.toFixed(2) || '—'}</span>
+      <span class="pnl-live" style="color:${pnlColor}">${formatRs(pnl)}</span>
+      <span style="display:flex;gap:6px;align-items:center">
+        ${statusTag}
+        ${isOpen ? `<button class="btn sm danger" onclick="closeTrade(${t.id}, null, 'MANUAL')">Exit</button>` : ''}
+      </span>
+    </div>`;
+  }).join('');
+
+  // Update live P&L
+  const totalPnL = STATE.trades.reduce((s, t) => s + (t.currentPnL || 0), 0)
+    + STATE.closedTrades.reduce((s, t) => s + (t.realizedPnL || 0), 0);
+  
+  document.getElementById('live-pnl-big').textContent = formatRs(totalPnL);
+  document.getElementById('live-pnl-big').style.color = totalPnL >= 0 ? 'var(--green)' : 'var(--red)';
+  
+  const lossUsed = Math.max(0, -totalPnL) / STATE.settings.lossLimit * 100;
+  document.getElementById('loss-limit-status').textContent = `${lossUsed.toFixed(0)}% of ₹${STATE.settings.lossLimit} limit used`;
+  document.getElementById('loss-limit-bar').style.width = `${Math.min(lossUsed, 100)}%`;
+  document.getElementById('loss-limit-bar').style.background = lossUsed > 80 ? 'var(--red)' : lossUsed > 50 ? 'var(--warn)' : 'var(--green)';
+  
+  if (lossUsed >= 100) {
+    toast('🛑 DAILY LOSS LIMIT HIT', 'Stop trading for today. Close all positions.', 'error');
+  }
+}
+
+function manualAddTrade() {
+  const form = document.getElementById('add-trade-form');
+  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+}
+
+function submitManualTrade() {
+  const ticker = document.getElementById('at-ticker').value.trim();
+  const dir = document.getElementById('at-dir').value;
+  const qty = parseInt(document.getElementById('at-qty').value);
+  const entry = parseFloat(document.getElementById('at-entry').value);
+  const sl = parseFloat(document.getElementById('at-sl').value);
+  const t1 = parseFloat(document.getElementById('at-t1').value);
+  const t2 = parseFloat(document.getElementById('at-t2').value);
+
+  if (!ticker || !qty || !entry || !sl) {
+    toast('Missing Fields', 'Fill in ticker, qty, entry and SL at minimum', 'error');
+    return;
+  }
+
+  STATE.trades.push({
+    id: Date.now(),
+    ticker, direction: dir, qty, entry, sl, t1, t2,
+    ltp: entry, currentPnL: 0, status: 'ACTIVE',
+    addedAt: new Date().toISOString(),
+    orderId: document.getElementById('at-orderid').value,
+    t1Hit: false, t2Hit: false, slHit: false,
+    qtyRemaining: qty,
+  });
+
+  saveState();
+  renderTradesTable();
+  document.getElementById('add-trade-form').style.display = 'none';
+  toast('Trade Added', `${ticker} now being monitored`, 'success');
+  addLog(`Manual trade added: ${dir} ${qty}x${ticker} @ ₹${entry}`, 'success');
+  
+  // Request notification permission
+  if (Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+}
+
+function closeAllTrades() {
+  if (!confirm('Close ALL active trades?')) return;
+  [...STATE.trades].forEach(t => closeTrade(t.id, null, 'MANUAL_ALL'));
+  toast('All positions closed', '', 'warn');
+}
+
+// =====================================================
+// EOD REVIEW
+// =====================================================
+async function runEODReview() {
+  if (!STATE.settings.apiKey) {
+    toast('API Key Required', 'Add in Settings', 'error');
+    return;
+  }
+
+  // Close all open trades first
+  const openTrades = [...STATE.trades];
+  
+  addLog('Running EOD review...', 'info');
+  document.getElementById('eod-ai-output').textContent = 'Running EOD analysis...';
+
+  // Build P&L summary
+  const allToday = [...STATE.closedTrades, ...openTrades];
+  const grossPnL = allToday.reduce((s, t) => s + (t.realizedPnL || t.currentPnL || 0), 0);
+  const brokerage = allToday.length * 40 + grossPnL * 0.00025; // ₹40 per round trip + STT
+  const netPnL = grossPnL - brokerage;
+
+  // Render P&L table
+  const pnlHtml = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Stock</th><th>Dir</th><th>Entry</th><th>Exit</th><th>Qty</th><th>Gross P&L</th><th>Outcome</th></tr></thead>
+        <tbody>
+          ${allToday.map(t => {
+            const pnl = t.realizedPnL || t.currentPnL || 0;
+            return `<tr>
+              <td><b>${t.ticker}</b></td>
+              <td><span class="tag ${t.direction?.toLowerCase() === 'long' ? 'long' : 'short'}">${t.direction}</span></td>
+              <td>₹${t.entry?.toFixed(2) || '—'}</td>
+              <td>₹${(t.exitPrice || t.ltp)?.toFixed(2) || '—'}</td>
+              <td>${t.qty}</td>
+              <td style="color:${pnl >= 0 ? 'var(--green)' : 'var(--red)'}"><b>${formatRs(pnl)}</b></td>
+              <td><span class="tag ${pnl >= 0 ? 'long' : 'sl'}">${pnl >= 0 ? '✅ WIN' : '❌ LOSS'}</span></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div style="margin-top:14px;padding:12px;border-top:1px solid var(--border)">
+      <div style="display:flex;gap:24px">
+        <span>Gross: <b style="color:${grossPnL >= 0 ? 'var(--green)' : 'var(--red)'}">${formatRs(grossPnL)}</b></span>
+        <span>Brokerage+STT: <b style="color:var(--red)">-${formatRs(brokerage)}</b></span>
+        <span>Net P&L: <b style="color:${netPnL >= 0 ? 'var(--green)' : 'var(--red)'};font-size:16px">${formatRs(netPnL)}</b></span>
+      </div>
+    </div>
+  `;
+  document.getElementById('eod-pnl-table').innerHTML = pnlHtml;
+
+  // AI Post-mortem
+  const tradesDesc = allToday.map(t => {
+    const pnl = t.realizedPnL || t.currentPnL || 0;
+    return `${t.ticker} ${t.direction}: Entry ₹${t.entry?.toFixed(2)}, Exit ₹${(t.exitPrice || t.ltp)?.toFixed(2)}, P&L ₹${pnl.toFixed(2)}, Status: ${t.status}`;
+  }).join('\n');
+
+  const eodPrompt = `Today's NSE intraday trades:
+${tradesDesc}
+
+Net P&L: ₹${netPnL.toFixed(2)} (${(netPnL/STATE.settings.capital*100).toFixed(2)}%)
+
+Provide:
+1. Post-mortem for each trade (what worked/failed, mistake tag if applicable)
+2. Overnight hold recommendation for any profitable trades (with confidence %)
+3. Mistake registry updates
+4. Pattern library updates
+5. Tomorrow's preparation notes
+
+Mistake tags to use: CHASING_ENTRY, FALSE_BREAKOUT, MACRO_OVERRIDE, OVERBOUGHT_ENTRY, SL_TOO_TIGHT, EARNINGS_RISK, WRONG_TREND, NEWS_BLINDSIDED`;
+
+  try {
+    const eodResult = await callClaude(eodPrompt);
+    await streamToOutput(eodResult, 'eod-ai-output');
+    
+    // Save session
+    const wins = allToday.filter(t => (t.realizedPnL || t.currentPnL || 0) > 0).length;
+    STATE.sessions.push({
+      date: new Date().toLocaleDateString('en-IN'),
+      trades: allToday,
+      grossPnL,
+      netPnL,
+      brokerage,
+      wins,
+      total: allToday.length,
+      winRate: allToday.length > 0 ? Math.round(wins/allToday.length*100) : 0,
+    });
+
+    // Update consecutive losses
+    if (netPnL < 0) {
+      STATE.consecutiveLosses++;
+      if (STATE.consecutiveLosses >= 3) {
+        toast('⚠️ Humility Mode', '3+ consecutive losses. Confidence scores reduced by 5% for 2 sessions.', 'warn');
+        addLog('Humility adjustment activated', 'warn');
+      }
+    } else {
+      STATE.consecutiveLosses = 0;
+    }
+
+    saveState();
+    refreshDashboard();
+    renderMistakeLog();
+    renderJournal();
+    
+    // Auto-log to sheets
+    if (STATE.settings.sheetId) {
+      await logToSheets(allToday, netPnL);
+    }
+
+    toast('EOD Review Complete', `Net P&L: ${formatRs(netPnL)}`, netPnL >= 0 ? 'success' : 'error');
+    addLog(`EOD complete. Net P&L: ${formatRs(netPnL)}`, netPnL >= 0 ? 'success' : 'error');
+
+  } catch(e) {
+    toast('EOD Error', e.message, 'error');
+  }
+}
+
+// =====================================================
+// GOOGLE SHEETS LOGGING
+// =====================================================
+async function logToSheets(trades, netPnL) {
+  if (!STATE.settings.sheetId) {
+    toast('Sheets Not Configured', 'Add Spreadsheet ID in Settings', 'warn');
+    return;
+  }
+
+  // Note: Direct Sheets API write requires a backend proxy due to OAuth/service account auth
+  // In production: POST to your backend → backend writes to Sheets via service account
+  toast('Sheets Logging', 'In production: route via backend for service account auth. Data prepared.', 'warn');
+  addLog('Sheets logging: requires backend proxy for service account OAuth', 'warn');
+  
+  // Prepare the data rows for logging
+  const rows = trades.map(t => [
+    new Date().toLocaleDateString('en-IN'),
+    t.ticker,
+    t.direction,
+    t.qty,
+    t.entry?.toFixed(2),
+    (t.exitPrice || t.ltp)?.toFixed(2),
+    (t.realizedPnL || t.currentPnL || 0).toFixed(2),
+    t.status,
+    t.exitReason || ''
+  ]);
+  
+  console.log('Sheets data prepared:', rows);
+  return rows;
+}
+
+async function logPicksToSheets() {
+  toast('Sheets Sync', 'Picks logged (see console). Configure backend for live Sheets writes.', 'warn');
+  console.log('Picks for Sheets:', STATE.picks);
+}
+
+async function syncSheetsJournal() {
+  toast('Journal Sync', 'Journal sync requires backend proxy. Data logged to console.', 'warn');
+  console.log('Journal:', STATE.sessions);
+}
+
+async function testSheetsConnection() {
+  toast('Sheets Test', 'Enter Spreadsheet ID and Service Account JSON, then use backend proxy.', 'warn');
+}
+
+// =====================================================
+// JOURNAL
+// =====================================================
+function renderJournal() {
+  const sessions = STATE.sessions;
+  const allTrades = sessions.flatMap(s => s.trades || []);
+  const wins = allTrades.filter(t => (t.realizedPnL || t.currentPnL || 0) > 0).length;
+  const totalGross = sessions.reduce((s, x) => s + (x.grossPnL || 0), 0);
+  const avgWin = wins > 0 ? allTrades.filter(t => (t.realizedPnL || 0) > 0).reduce((s, t) => s + (t.realizedPnL || 0), 0) / wins : 0;
+  const losses = allTrades.length - wins;
+  const avgLoss = losses > 0 ? allTrades.filter(t => (t.realizedPnL || 0) < 0).reduce((s, t) => s + Math.abs(t.realizedPnL || 0), 0) / losses : 0;
+
+  document.getElementById('j-total-pnl').textContent = formatRs(totalGross);
+  document.getElementById('j-total-pnl').style.color = totalGross >= 0 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('j-sessions').textContent = `${sessions.length} sessions`;
+  document.getElementById('j-winrate').textContent = allTrades.length > 0 ? `${Math.round(wins/allTrades.length*100)}%` : '—%';
+  document.getElementById('j-wins-losses').textContent = `${wins}W / ${losses}L`;
+  document.getElementById('j-avg-win').textContent = wins > 0 ? formatRs(avgWin) : '—';
+  document.getElementById('j-avg-loss').textContent = `Loss: ${losses > 0 ? formatRs(avgLoss) : '—'}`;
+
+  // Session history
+  const tbody = document.getElementById('session-history-tbody');
+  if (sessions.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">No sessions yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = sessions.map(s => `
+    <tr>
+      <td>${s.date}</td>
+      <td>${s.total || 0}</td>
+      <td style="color:${(s.grossPnL || 0) >= 0 ? 'var(--green)' : 'var(--red)'}">${formatRs(s.grossPnL || 0)}</td>
+      <td style="color:${(s.netPnL || 0) >= 0 ? 'var(--green)' : 'var(--red)'}">${formatRs(s.netPnL || 0)}</td>
+      <td>${s.winRate || 0}%</td>
+      <td>${(s.trades || []).filter(t => (t.realizedPnL || 0) > 0).sort((a,b) => b.realizedPnL - a.realizedPnL)[0]?.ticker || '—'}</td>
+      <td class="muted small">—</td>
+    </tr>
+  `).join('');
+}
+
+// =====================================================
+// MISTAKE LOG
+// =====================================================
+function renderMistakeLog() {
+  const tbody = document.getElementById('mistake-log-tbody');
+  const entries = Object.entries(STATE.mistakeRegistry);
+  const active = entries.filter(([, v]) => v.count > 0);
+  
+  if (active.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Clean slate — no mistakes logged yet.</td></tr>';
+    return;
+  }
+  
+  tbody.innerHTML = active.map(([tag, v]) => `
+    <tr>
+      <td><span class="tag sl" style="font-size:10px">${tag}</span></td>
+      <td style="color:${v.count >= 3 ? 'var(--red)' : 'var(--warn)'}"><b>${v.count}x</b></td>
+      <td style="font-size:11px">${v.rule}</td>
+      <td class="muted small">${v.last}</td>
+    </tr>
+  `).join('');
+}
+
+// =====================================================
+// SETTINGS
+// =====================================================
+function selectBroker(name) {
+  STATE.selectedBroker = name;
+  document.querySelectorAll('.broker-pill').forEach(p => p.classList.remove('selected'));
+  document.getElementById(`bp-${name}`)?.classList.add('selected');
+}
+
+function saveSettings() {
+  STATE.settings = {
+    capital: parseInt(document.getElementById('cfg-capital').value),
+    lossLimit: parseInt(document.getElementById('cfg-loss-limit').value),
+    maxPositions: parseInt(document.getElementById('cfg-max-pos').value),
+    minWCS: parseFloat(document.getElementById('cfg-min-wcs').value),
+    minRR: parseFloat(document.getElementById('cfg-min-rr').value),
+    vixWarn: parseInt(document.getElementById('cfg-vix-warn').value),
+    vixDanger: parseInt(document.getElementById('cfg-vix-danger').value),
+    eodTime: document.getElementById('cfg-eod-time').value,
+    apiKey: document.getElementById('cfg-api-key').value.trim(),
+    model: document.getElementById('cfg-model').value,
+    kiteKey: document.getElementById('cfg-kite-key').value.trim(),
+    kiteToken: document.getElementById('cfg-kite-token').value.trim(),
+    autoExecute: document.getElementById('cfg-auto-execute').value,
+    sheetId: document.getElementById('cfg-sheet-id').value.trim(),
+    sheetName: document.getElementById('cfg-sheet-name').value.trim(),
+    gsaJson: document.getElementById('cfg-gsa-json').value.trim(),
+  };
+  
+  STATE.capital = STATE.settings.capital;
+  localStorage.setItem('nse_trader_settings', JSON.stringify(STATE.settings));
+  
+  // Update broker status UI
+  const hasKite = STATE.settings.kiteKey && STATE.settings.kiteToken;
+  document.getElementById('broker-dot').className = `dot ${hasKite ? 'live' : ''}`;
+  document.getElementById('broker-status-txt').textContent = hasKite ? 'Zerodha: Connected' : 'Broker: Not Connected';
+  document.getElementById('broker-status-txt').style.color = hasKite ? 'var(--green)' : '';
+  
+  const hasSheets = STATE.settings.sheetId;
+  document.getElementById('sheets-dot').className = `dot ${hasSheets ? 'live' : ''}`;
+  document.getElementById('sheets-status-txt').textContent = hasSheets ? 'Sheets: Configured' : 'Sheets: Not Connected';
+  document.getElementById('sheets-status-txt').style.color = hasSheets ? 'var(--green)' : '';
+  
+  toast('Settings Saved ✓', 'All configuration saved to browser', 'success');
+  addLog('Settings updated and saved', 'success');
+  refreshDashboard();
+}
+
+function exportJournal() {
+  const data = {
+    sessions: STATE.sessions,
+    mistakeRegistry: STATE.mistakeRegistry,
+    setupPatterns: STATE.setupPatterns,
+    exportedAt: new Date().toISOString(),
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `nse_journal_${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+  toast('Journal Exported', 'JSON file downloaded', 'success');
+}
+
+// =====================================================
+// EOD AUTO-CLOSE WATCHER
+// =====================================================
+function watchEODTime() {
+  setInterval(() => {
+    const now = new Date();
+    const istOffset = 5.5 * 60 * 60 * 1000;
+    const ist = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffset);
+    const [eodH, eodM] = STATE.settings.eodTime.split(':').map(Number);
+    
+    if (ist.getHours() === eodH && ist.getMinutes() === eodM && ist.getSeconds() < 5) {
+      if (STATE.trades.length > 0) {
+        toast('⚠️ 3:20 PM — EOD Exit Time!', 'All intraday positions must be closed now!', 'warn');
+        addLog('EOD time reached — close all MIS positions!', 'warn');
+        if (Notification.permission === 'granted') {
+          new Notification('⚠️ EOD Exit Time!', { body: 'Close all intraday positions NOW. MIS auto-square at 3:20 PM.' });
+        }
+      }
+    }
+  }, 5000);
+}
+
+// =====================================================
+// INIT
+// =====================================================
+loadState();
+refreshDashboard();
+renderTradesTable();
+renderJournal();
+renderMistakeLog();
+watchEODTime();
+addLog('NSE Trader initialized. Ready for trading session.', 'success');
+
+// Request notifications
+if (Notification.permission === 'default') {
+  setTimeout(() => Notification.requestPermission(), 2000);
+}
+
+// VIX check on load
+if (STATE.macroData?.vix) {
+  const vix = parseFloat(STATE.macroData.vix);
+  if (vix > STATE.settings.vixDanger) {
+    addLog(`⚠️ India VIX at ${vix} (>${STATE.settings.vixDanger}) — Risk reduction mode active`, 'warn');
+  }
+}
+</script>
+</body>
+</html>
